@@ -23,14 +23,18 @@ jobs:
           url = os.environ['SCHOLAR_URL']
           req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
           html = urllib.request.urlopen(req, timeout=20).read().decode('utf-8', 'ignore')
-          match = re.search(r'Cited by</a></td><td class="gsc_rsb_std">([0-9,]+)', html)
+          match = re.search(r'Cited by</a>\s*</td>\s*<td[^>]*>\s*([0-9,]+)', html, re.I)
           if not match:
-              raise SystemExit('Google Scholar citation count was not found; keeping the previous value.')
+              print('Google Scholar citation count was not found; keeping the previous value.')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  out.write('count=\n')
+              raise SystemExit(0)
           count = int(match.group(1).replace(',', ''))
           print(f'count={count}')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f'count={count}\n')
       - name: Update homepage
+        if: steps.scholar.outputs.count != ''
         env:
           COUNT: ${{ steps.scholar.outputs.count }}
         run: |
@@ -46,6 +50,7 @@ jobs:
           open(path, 'w', encoding='utf-8').write(text)
           PY
       - name: Commit updated count
+        if: steps.scholar.outputs.count != ''
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
