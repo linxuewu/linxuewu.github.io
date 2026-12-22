@@ -1,59 +1,21 @@
 name: Update Google Scholar citations
-
 on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Read citation count
-        id: scholar
-        shell: python
-        env:
-          SCHOLAR_URL: https://scholar.google.com/citations?user=pfXQwcQAAAAJ&hl=en
+      - uses: actions/checkout@v5
+      - run: python .github/scholar.py
+      - name: Publish changed count
         run: |
-          import os, re, urllib.request
-          url = os.environ['SCHOLAR_URL']
-          req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-          html = urllib.request.urlopen(req, timeout=20).read().decode('utf-8', 'ignore')
-          match = re.search(r'Cited by</a>\s*</td>\s*<td[^>]*>\s*([0-9,]+)', html, re.I)
-          if not match:
-              print('Google Scholar citation count was not found; keeping the previous value.')
-              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-                  out.write('count=\n')
-              raise SystemExit(0)
-          count = int(match.group(1).replace(',', ''))
-          print(f'count={count}')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'count={count}\n')
-      - name: Update homepage
-        if: steps.scholar.outputs.count != ''
-        env:
-          COUNT: ${{ steps.scholar.outputs.count }}
-        run: |
-          python - <<'PY'
-          import os, re
-          path = 'index.html'
-          text = open(path, encoding='utf-8').read()
-          count = int(os.environ['COUNT'])
-          replacement = f'<b id="citation-count" data-citations>{count:,}+</b>'
-          text, changed = re.subn(r'<b id="citation-count" data-citations>[^<]+</b>', replacement, text, count=1)
-          if changed != 1:
-              raise SystemExit('Citation marker was not found.')
-          open(path, 'w', encoding='utf-8').write(text)
-          PY
-      - name: Commit updated count
-        if: steps.scholar.outputs.count != ''
-        run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add index.html
-          git diff --cached --quiet || git commit -m "Update Google Scholar citation count"
+          if git diff --quiet -- citations.json; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add citations.json
+          git commit -m 'Update Google Scholar citation count'
           git push
